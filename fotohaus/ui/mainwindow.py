@@ -1971,7 +1971,9 @@ class MainWindow(QMainWindow):
     def send_feedback(self):
         from urllib.parse import quote
         import platform
-        body = f"\n\n\n{APP_NAME} {__version__} on {platform.system()} {platform.release()} ({platform.machine()})"
+        system = (f"macOS {platform.mac_ver()[0]}" if sys.platform == "darwin"
+                  else f"{platform.system()} {platform.release()}")
+        body = f"\n\n\n(Sent from {APP_NAME} {__version__}, {system}, {platform.machine()})"
         QDesktopServices.openUrl(QUrl(f"mailto:{FEEDBACK_EMAIL}?subject={quote(APP_NAME + ' feedback')}"
                                       f"&body={quote(body)}"))
 

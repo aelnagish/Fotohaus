@@ -126,7 +126,10 @@ def _accent_images() -> dict:
 
 def _accent_controls_css() -> str:
     """macOS draws checkboxes, default buttons, drop-downs and sliders in the *system* accent.
-    When the user picks another accent, draw those controls ourselves so every accent matches."""
+    When the user picks another accent, draw those controls ourselves so every accent matches.
+    Default buttons (OK) are the exception on the Mac: a hand-drawn one can't match the size macOS
+    gives the native buttons next to it, so there they stay native, in the system accent."""
+    import sys
     if _APPEARANCE.get("accent", "system") == "system":
         return ""
     dark = is_dark()
@@ -135,10 +138,11 @@ def _accent_controls_css() -> str:
     field = "#2e2f33" if dark else "#ffffff"
     txt = "#e8e8ea" if dark else "#1f2124"
     a = ACCENT.name()
-    css = f"""
+    css = "" if sys.platform == "darwin" else f"""
     QPushButton:default {{ background: {a}; color: white; border: none; border-radius: 6px;
                           padding: 4px 18px; min-height: 18px; }}
-    QPushButton:default:pressed {{ background: {ACCENT.darker(115).name()}; }}
+    QPushButton:default:pressed {{ background: {ACCENT.darker(115).name()}; }}"""
+    css += f"""
     QComboBox {{ border: 1px solid {border}; border-radius: 6px; padding: 3px 30px 3px 9px;
                  background: {field}; color: {txt}; min-height: 18px; }}
     QComboBox:disabled {{ color: #8c8f96; }}

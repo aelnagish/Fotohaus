@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4 — 2026-12-09
+
+- Options: OK saves your settings and closes the window again on the Mac (before, nothing happened)
+- Mac: highlighted buttons such as OK are now the same size as the buttons next to them
+- Fotohaus now tells you when a new version is out. It checks once a day, and any time from
+  *Help ▸ Check for Updates…*; turn it off in *Tools ▸ Options ▸ General ▸ Updates*. Versions from
+  the Microsoft Store and Flathub are updated by their store and don't check
+- Feedback now goes to fotohaus.feedback@icloud.com, with the Fotohaus version and your system in plain words
+- Windows: Memories works again, and the selected item in the sidebar shows again
+
 ## 1.0.3 — 2026-11-11
 
 - Rounded buttons throughout, in the editor, the panels and the toolbar, in light and dark mode

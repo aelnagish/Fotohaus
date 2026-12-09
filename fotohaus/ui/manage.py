@@ -519,6 +519,8 @@ class OptionsDialog(QDialog):
         tabs.addTab(bt, "Buttons")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        for b in bb.buttons():
+            b.setFocusPolicy(Qt.NoFocus)     # no focus ring around OK; Return and Esc still work
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
