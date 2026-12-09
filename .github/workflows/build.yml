@@ -234,7 +234,8 @@ jobs:
 
   mac:
     name: Mac disk image
-    # Cross-built on Linux, exactly as the 1.0.x DMGs were: a native HFS+ image, ad-hoc signed.
+    # Cross-built on Linux, exactly as the 1.0.x DMGs were: a native HFS+ image, ad-hoc signed
+    # (or Developer ID-signed and notarized, see the Build step).
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -267,11 +268,34 @@ jobs:
           cp "$(find libdmg-hfsplus/build -type f -name hfsplus -perm -u+x | head -1)" .
           ls -la
       - name: Build
+        # Version tags and manual runs are signed with the Developer ID certificate and notarized when the
+        # MAC_* secrets exist (packaging/SIGNING.md). Everything else stays ad-hoc signed.
+        env:
+          MAC_P12_BASE64: ${{ secrets.MAC_P12_BASE64 }}
+          MAC_P12_PASSWORD: ${{ secrets.MAC_P12_PASSWORD }}
+          MAC_NOTARY_ISSUER_ID: ${{ secrets.MAC_NOTARY_ISSUER_ID }}
+          MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          MAC_NOTARY_P8: ${{ secrets.MAC_NOTARY_P8 }}
         run: |
           T="$RUNNER_TEMP/tools"
+          SIGN=()
+          if [[ -n "$MAC_P12_BASE64" && ( "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ]]; then
+            umask 077
+            S="$RUNNER_TEMP/sign" && mkdir -p "$S"
+            printf '%s' "$MAC_P12_BASE64" | base64 -d > "$S/cert.p12"
+            printf '%s' "$MAC_P12_PASSWORD" > "$S/password"
+            SIGN+=(--p12-file "$S/cert.p12" --p12-password-file "$S/password")
+            if [[ -n "$MAC_NOTARY_P8" ]]; then
+              printf '%s\n' "$MAC_NOTARY_P8" > "$S/key.p8"
+              "$T/rcodesign" encode-app-store-connect-api-key -o "$S/key.json" \
+                "$MAC_NOTARY_ISSUER_ID" "$MAC_NOTARY_KEY_ID" "$S/key.p8" > /dev/null
+              SIGN+=(--notary-key "$S/key.json")
+            fi
+          fi
           python packaging/build_mac_app.py --python-tar "$T/py.tar.gz" --out build \
             --lipo "$(command -v llvm-lipo-18)" --pyc-python "$(command -v python)" \
-            --rcodesign "$T/rcodesign" --hfsplus "$T/hfsplus" --dmg-tool "$T/dmg"
+            --rcodesign "$T/rcodesign" --hfsplus "$T/hfsplus" --dmg-tool "$T/dmg" "${SIGN[@]}"
+          rm -rf "$RUNNER_TEMP/sign"
       - uses: actions/upload-artifact@v4
         with:
           name: Fotohaus-Mac

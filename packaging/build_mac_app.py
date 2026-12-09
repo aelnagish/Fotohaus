@@ -11,7 +11,11 @@ Python finds its stdlib by walking up from the executable (Contents/MacOS -> Con
 `sitecustomize.py` starts the GUI when the binary is launched without arguments (from Finder).
 
 Requirements (Linux): python3.12 (for .pyc), pip, lief, llvm-lipo, mkfs.hfsplus (hfsprogs) and Mozilla's
-libdmg-hfsplus (`hfsplus` and `dmg`), and `rcodesign` for ad-hoc signing (required on Apple Silicon).
+libdmg-hfsplus (`hfsplus` and `dmg`), and `rcodesign` for signing (required on Apple Silicon).
+
+Signing: without --p12-file the bundle is ad-hoc signed (macOS blocks it on first launch). With
+--p12-file (a "Developer ID Application" certificate) it is signed for distribution, and with
+--notary-key as well the app and the DMG are notarized by Apple and stapled. See packaging/SIGNING.md.
 
 Usage:
   python3 packaging/build_mac_app.py --python-tar cpython-3.12.*-aarch64-apple-darwin-install_only.tar.gz \
@@ -100,6 +104,20 @@ exec "$DIR/Fotohaus" -B -m fotohaus.cli "$@"
 def run(cmd, **kw):
     print("+", " ".join(str(c) for c in cmd))
     subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def _p12(args) -> list[str]:
+    return ["--p12-file", args.p12_file, "--p12-password-file", args.p12_password_file]
+
+
+def notarize(args, target: Path):
+    """Send a signed app or DMG to Apple, wait for the result and staple the ticket to it."""
+    try:
+        run([args.rcodesign, "notary-submit", "--api-key-file", args.notary_key,
+             "--max-wait-seconds", "1800", "--staple", target])
+    except subprocess.CalledProcessError:
+        sys.exit(f"Notarization of {target.name} failed. The submission ID is printed above; for Apple's "
+                 f"reasons run:  rcodesign notary-log --api-key-file <key.json> <submission ID>")
 
 
 def is_macho(p: Path) -> bool:
@@ -352,7 +370,11 @@ def build(args):
         os.chmod(p, m | stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH |
                  ((stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH) if p.is_dir() or m & stat.S_IXUSR else 0))
     shutil.rmtree(work)
-    if args.rcodesign:
+    if args.rcodesign and args.p12_file:
+        # Developer ID: hardened runtime + Apple timestamp on every binary, entitlements on the main executable
+        run([args.rcodesign, "sign", *_p12(args), "--for-notarization",
+             "--entitlements-xml-file", args.entitlements, str(app)])
+    elif args.rcodesign:
         run([args.rcodesign, "sign", str(app)])
     problems = verify_bundle(app)
     for p in problems:
@@ -360,6 +382,8 @@ def build(args):
     if problems and not args.allow_problems:
         sys.exit(f"{len(problems)} bundle problems (see above); not making a DMG")
     print("bundle check: every binary is arm64, signed, runs on macOS", MIN_MACOS, "and finds its libraries")
+    if args.notary_key:
+        notarize(args, app)        # stapled, so the app opens without a warning even offline
     return app
 
 
@@ -420,7 +444,18 @@ def verify_bundle(app: Path) -> list[str]:
     return problems
 
 
-def make_dmg(app: Path, out: Path, dmg_tool: str | None, hfsplus: str | None = None):
+def _readme_text(notarized: bool) -> str:
+    text = (SRC / "packaging" / "READ ME FIRST.txt").read_text()
+    if not notarized:
+        return text
+    a, b = text.find("FIRST LAUNCH"), text.find("WHAT IT DOES")
+    if a < 0 or b < a:
+        sys.exit("READ ME FIRST.txt: FIRST LAUNCH / WHAT IT DOES headings not found")
+    return (text[:a] + "FIRST LAUNCH\n  Open Fotohaus from Applications. macOS asks once whether to open an app\n"
+            "  downloaded from the internet; click Open.\n\n" + text[b:])
+
+
+def make_dmg(app: Path, out: Path, dmg_tool: str | None, hfsplus: str | None = None, args=None):
     """Disk image with the app, an Applications link and the READ ME.
 
     With `hfsplus` (Mozilla's libdmg-hfsplus) and `mkfs.hfsplus` the image is a native HFS+ volume, the
@@ -433,7 +468,8 @@ def make_dmg(app: Path, out: Path, dmg_tool: str | None, hfsplus: str | None = N
     stage.mkdir()
     shutil.copytree(app, stage / app.name, symlinks=True)
     os.symlink("/Applications", stage / "Applications")
-    shutil.copy2(SRC / "packaging" / "READ ME FIRST.txt", stage / "READ ME FIRST.txt")
+    notarized = bool(args and args.notary_key)
+    (stage / "READ ME FIRST.txt").write_text(_readme_text(notarized))
     os.chmod(stage / "READ ME FIRST.txt", 0o644)
     final = out / f"Fotohaus-{__version__}-arm64.dmg"
     if final.exists():
@@ -460,6 +496,10 @@ def make_dmg(app: Path, out: Path, dmg_tool: str | None, hfsplus: str | None = N
         else:
             os.replace(iso, final)
     shutil.rmtree(stage)
+    if args and args.p12_file:
+        run([args.rcodesign, "sign", *_p12(args), final])
+    if notarized:
+        notarize(args, final)
     return final
 
 
@@ -477,10 +517,19 @@ if __name__ == "__main__":
     ap.add_argument("--no-dmg", action="store_true")
     ap.add_argument("--allow-problems", action="store_true", help="make the DMG even if the bundle check fails")
     ap.add_argument("--unsigned", action="store_true", help="allow building without rcodesign (won't run on a Mac)")
+    ap.add_argument("--p12-file", help='"Developer ID Application" certificate + key (.p12); without it: ad-hoc')
+    ap.add_argument("--p12-password-file", help="file holding the .p12 password")
+    ap.add_argument("--entitlements", default=str(SRC / "packaging" / "entitlements.plist"))
+    ap.add_argument("--notary-key", help="App Store Connect API key (JSON from `rcodesign "
+                                         "encode-app-store-connect-api-key`): notarize and staple app and DMG")
     a = ap.parse_args()
+    if a.p12_file and not (a.rcodesign and a.p12_password_file):
+        ap.error("--p12-file needs --rcodesign and --p12-password-file")
+    if a.notary_key and not a.p12_file:
+        ap.error("--notary-key needs --p12-file: Apple only notarizes Developer ID-signed software")
     if not a.rcodesign and not a.unsigned:
         ap.error("--rcodesign is required: an unsigned bundle shows as damaged on Apple Silicon (or pass --unsigned)")
     app = build(a)
     print("built", app)
     if not a.no_dmg:
-        print("dmg", make_dmg(app, Path(a.out).resolve(), a.dmg_tool, a.hfsplus))
+        print("dmg", make_dmg(app, Path(a.out).resolve(), a.dmg_tool, a.hfsplus, a))

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime entitlements for the Developer ID build (packaging/build_mac_app.py, with a p12 file).
+     Library validation stays on: every binary in the bundle is signed with the same certificate. -->
+<plist version="1.0">
+<dict>
+  <!-- PyObjC and ctypes create callbacks through libffi, which needs writable+executable memory -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- "Email pictures" and "Set as desktop" send Apple Events (Mail, System Events) -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>

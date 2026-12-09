@@ -1,4 +1,26 @@
-# Code signing for Windows
+# Code signing
+
+## Mac: Developer ID and notarization
+
+Ad-hoc signed, the Mac app is blocked on first launch ("damaged" / "could not verify"). Signed with a
+**Developer ID Application** certificate and **notarized** by Apple, it opens normally. The `mac` job in
+`.github/workflows/build.yml` does both on version tags and manual runs once these repository secrets
+exist (GitHub ▸ Settings ▸ Secrets and variables ▸ Actions):
+
+| Secret | What it is |
+|---|---|
+| `MAC_P12_BASE64` | the Developer ID Application certificate with its private key, exported from Keychain Access as `.p12`, then `base64 -i cert.p12 \| pbcopy` |
+| `MAC_P12_PASSWORD` | the password chosen when exporting the `.p12` |
+| `MAC_NOTARY_ISSUER_ID` | App Store Connect ▸ Users and Access ▸ Integrations ▸ App Store Connect API: Issuer ID |
+| `MAC_NOTARY_KEY_ID` | the Key ID of a team key with the Developer role |
+| `MAC_NOTARY_P8` | the contents of that key's `AuthKey_<Key ID>.p8` file |
+
+Without the secrets (and on ordinary pushes and pull requests) the build stays ad-hoc signed. The
+hardened-runtime entitlements are in `packaging/entitlements.plist`. Once a notarized release is out,
+remove the `xattr -cr` instructions from `README.md` and `INSTALL.md` (the READ ME on the disk image
+changes by itself).
+
+## Windows
 
 Unsigned, the Windows installer shows **"Windows protected your PC"** the first time; the user has to
 click *More info → Run anyway*. Signing removes that warning. Fotohaus applies to the
