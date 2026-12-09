@@ -1,6 +1,7 @@
 # Tests Fotohaus on macOS, Windows and Linux, and builds the Mac DMG, the Windows installer and the Linux AppImage.
 #   - every push to main and every pull request: tests + builds (downloadable under the run's Artifacts)
 #   - a version tag (v1.2.0): the same, then the DMG, installer, AppImage and GPL sources are attached to that release
+#     and the website (gh-pages) and the Homebrew cask (aelnagish/homebrew-tap) are moved to that version
 # It also builds the two store packages, to upload by hand (packaging/STORES.md): the MSIX for the
 # Microsoft Store (artifact "Store-Windows-MSIX") and the Flatpak for Flathub ("Store-Linux-Flatpak").
 name: Build
@@ -327,3 +328,34 @@ jobs:
         with:
           files: dist/*
           fail_on_unmatched_files: true
+      - name: Website download links
+        # The site (gh-pages) links straight to this release's files: put the new version everywhere
+        # the old one was ("Version 1.0.3", the download links).
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          git clone -q --depth 1 --branch gh-pages "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+          cd site
+          OLD=$(grep -oE 'Version [0-9]+(\.[0-9]+)+' index.html | head -1 | cut -d' ' -f2)
+          if [ -z "$OLD" ] || [ "$OLD" = "$V" ]; then echo "Website already shows $V"; exit 0; fi
+          sed -i "s/${OLD//./\\.}/$V/g" index.html
+          git -c user.name="Abdullah El.nagish" -c user.email="ael.nagish@gmail.com" commit -qam "Site: download links for $V"
+          git push -q origin gh-pages
+          echo "Website: $OLD -> $V"
+      - name: Homebrew cask
+        # Writes the new version and the DMG's checksum into aelnagish/homebrew-tap. Needs the secret
+        # HOMEBREW_TAP_TOKEN: a fine-grained token with Contents read and write on that repository only.
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then echo "::warning::HOMEBREW_TAP_TOKEN is not set: update the Homebrew cask by hand"; exit 0; fi
+          V="${GITHUB_REF_NAME#v}"
+          SHA=$(sha256sum "dist/Fotohaus-$V-arm64.dmg" | cut -d' ' -f1)
+          git clone -q --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/aelnagish/homebrew-tap.git" tap
+          cd tap
+          sed -i -E "s/^  version \"[^\"]+\"/  version \"$V\"/; s/^  sha256 \"[0-9a-f]+\"/  sha256 \"$SHA\"/" Casks/fotohaus.rb
+          if git diff --quiet; then echo "Homebrew cask already at $V"; exit 0; fi
+          git -c user.name="Abdullah El.nagish" -c user.email="ael.nagish@gmail.com" commit -qam "fotohaus $V"
+          git push -q
+          echo "Homebrew cask: $V ($SHA)"
