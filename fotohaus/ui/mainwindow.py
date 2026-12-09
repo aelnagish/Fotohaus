@@ -21,7 +21,7 @@ from ..ai import clip
 from ..ai.indexer import Indexer
 from ..picasa.ini import Filter
 from ..search import search
-from . import theme
+from . import theme, updates
 from .dialogs import WelcomeDialog, default_pictures, ExportDialog
 from .dupesview import DupesView
 from .editor import EditorView
@@ -80,6 +80,7 @@ class MainWindow(QMainWindow):
         self.sidebar.select("all", None)
         self.show_collection("all", None)
         QTimer.singleShot(400, self._startup)
+        QTimer.singleShot(5000, lambda: updates.check(self))
 
     # ================================================================== build
     def _build(self):
@@ -435,6 +436,8 @@ class MainWindow(QMainWindow):
         h.addAction("Search Tips", self.search_help)
         h.addAction("Picasa Compatibility", self.compat_help)
         h.addSeparator()
+        if not updates.store_managed():
+            h.addAction("Check for Updates…", lambda: updates.check(self, manual=True))
         h.addAction("Send Feedback…", self.send_feedback)
         h.addAction("☕ Buy Me a Coffee…", self.buy_coffee)
         ab = h.addAction(f"About {APP_NAME}", self.about)

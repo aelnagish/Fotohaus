@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 from .. import macos, media
 from ..ai import clip, faces, vision_mac
 from ..paths import DATA_DIR
-from . import theme
+from . import theme, updates
 from .dialogs import default_pictures
 
 BUTTONS = [("share", "Share"), ("email", "Email"), ("print", "Print"), ("export", "Export"),
@@ -296,6 +296,11 @@ class OptionsDialog(QDialog):
         self.tiles = QCheckBox("Load OpenStreetMap tiles")
         self.tiles.setChecked(bool(s.get("map_tiles")))
         g.row("Map:", self.tiles)
+        self.check_updates = QCheckBox("Check for new versions once a day")
+        self.check_updates.setChecked(bool(s.get("check_updates", True)))
+        if not updates.store_managed():      # store builds are updated by their store
+            g.heading("Updates")
+            g.row("Updates:", self.check_updates)
         g.finish()
         tabs.addTab(g, "General")
 
@@ -639,6 +644,7 @@ class OptionsDialog(QDialog):
         s.set("viewer_reuse", bool(self.viewer_reuse.currentData()))
         s.set("thumb_caption", self.caption.currentData())
         s.set("map_tiles", self.tiles.isChecked())
+        s.set("check_updates", self.check_updates.isChecked())
         s.set("file_types", [e for e, cb in self.type_checks.items() if not cb.isChecked()])
         s.set("write_picasa_ini", self.write_ini.isChecked())
         s.set("write_meta_in_files", self.write_meta.isChecked())

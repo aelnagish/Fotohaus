@@ -89,6 +89,7 @@ DEFAULT_SETTINGS = {
     "vision_enabled": True,          # Apple Vision labels + text recognition (macOS only)
     "clip_enabled": False,           # optional semantic search model (downloaded on demand)
     "map_tiles": True,               # load OpenStreetMap tiles for the Places view
+    "check_updates": True,           # ask GitHub once a day whether a newer Fotohaus is out
     "thumb_size": 160,
     "slideshow_seconds": 4,
     "sort": "date",                  # date | name
