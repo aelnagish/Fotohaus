@@ -184,8 +184,9 @@ def _restyle(app) -> None:
     app.setPalette(pal)
     _cache.clear()
     app.setStyleSheet(stylesheet() + _accent_controls_css())
+    from PySide6.QtWidgets import QWidget
     for w in app.allWidgets():
-        w.update()
+        QWidget.update(w)       # not w.update(): on item views PySide6 6.9 picks update(index) and raises
 
 
 def scaled_font(font, factor: float, bold: bool | None = None):
